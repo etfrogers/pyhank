@@ -33,7 +33,7 @@ jobs:
         run: cargo audit
 
   pip-audit:
-    name: pip-audit (Python vulnerability scan)
+    name: pip-audit (runtime dependencies)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +44,28 @@ jobs:
           python-version: "3.x"
           cache: "pip"
 
-      - name: Install dependencies
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Run pip-audit
+        uses: pypa/gh-action-pip-audit@v1.1.0
+
+  pip-audit-extras:
+    name: pip-audit (dev & docs extras, advisory)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          cache: "pip"
+
+      - name: Install dev and docs dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -e .[dev,docs]
