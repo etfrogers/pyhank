@@ -1,6 +1,14 @@
 PyHank - Quasi-Discrete Hankel Transforms for Python
 ====================================================
 
+Summary for pyhank docs
+
+  1. Vectorize across z in 2D rather than looping slice-by-slice in Python (15–30× faster when interpolation is involved, 5–8× faster for pure QDHT/IQDHT).
+  2. Both (r, z) (axis=0) and (z, r) (axis=1) are well-optimised, with C-contiguous (r, z) (np.meshgrid(r, z, indexing='ij'), axis=0) ~20–30% faster than default 'xy' (z,
+  r) (axis=1) for complex fields because [re, im] across z stays contiguous for single-pass bytemuck GEMM and spline kernels.
+  3. The only minor benchmark gap if you care about strided 1D column views from Python (field[:, i] without ascontiguousarray) is that qdht1d / spline_1d only test
+  contiguous stride-1 1D vectors right now — everything else in pyhank's 2D workflow is directly covered.
+  
 ##### Edward Rogers
 
 

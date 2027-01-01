@@ -12,10 +12,10 @@ approx = "0.5.1"
 num = "0.4.3"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
-hankrs = "2.0"
+hankrs = "2.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-hankrs = { version = "2.0", features = ["blas"] }
+hankrs = { version = "2.1", features = ["blas"] }
 blas-src = { version = "0.8", features = ["accelerate"] }
 
 [lib]

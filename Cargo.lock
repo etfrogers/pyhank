@@ -55,6 +55,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bytemuck"
+version = "1.25.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797"
+
+[[package]]
 name = "cblas-sys"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -119,13 +125,14 @@ dependencies = [
 
 [[package]]
 name = "hankrs"
-version = "2.0.0"
+version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5d80be26bb1436f3dc65aca42f197fc01e9f9f9385a13b973ba906d4f56e597"
+checksum = "6260fa9a4aa5412ab881a045ccf8e1f12d1c27f69d5cb676229f1a35254bfeae"
 dependencies = [
  "amos-bessel-rs",
  "approx",
  "bessel-zeros",
+ "bytemuck",
  "ndarray",
  "ndarray-interp",
  "ndarray-stats",
@@ -274,6 +281,7 @@ version = "0.4.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
+ "bytemuck",
  "num-traits",
 ]
 
