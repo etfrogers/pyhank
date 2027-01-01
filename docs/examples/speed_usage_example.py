@@ -39,8 +39,13 @@ field = gauss1d(r, 0, Dr)  # Initial field
 
 
 # %%
-# Now we need two functions that propagate the beam in two ways (giving the same answer).
-# The first will use single shot, the second will use a :class:`.HankelTransform` object.
+# Now we need three functions that propagate the beam in different ways (all giving the same
+# answer):
+#
+# 1. Using the single-shot functions in a Python loop over :math:`z`
+# 2. Reusing a single :class:`.HankelTransform` object in a Python loop over :math:`z`
+# 3. Reusing a :class:`.HankelTransform` object and vectorising across :math:`z` in 2D
+#
 # Below we will run each of them in turn and compare the speed.
 def propagate_using_object(r: np.ndarray, field: np.ndarray) -> np.ndarray:
     transformer = HankelTransform(order=0, radial_grid=r)
@@ -54,6 +59,20 @@ def propagate_using_object(r: np.ndarray, field: np.ndarray) -> np.ndarray:
         hankel_transform_at_z = hankel_transform * np.exp(1j * phi_z)  # Apply propagation
         field_at_z_transform_grid = transformer.iqdht(hankel_transform_at_z)  # iQDHT
         propagated_field[:, n] = transformer.to_original_r(field_at_z_transform_grid)  # Interpolate output
+    intensity = np.abs(propagated_field) ** 2
+    return intensity
+
+
+def propagate_using_object_vectorised(r: np.ndarray, field: np.ndarray) -> np.ndarray:
+    transformer = HankelTransform(order=0, radial_grid=r)
+    field_for_transform = transformer.to_transform_r(field)  # Resampled field
+    hankel_transform = transformer.qdht(field_for_transform)
+
+    kz = np.sqrt(k0**2 - transformer.kr**2)
+    phi_z = kz[:, np.newaxis] * z[np.newaxis, :]  # Propagation phase
+    hankel_transform_at_z = hankel_transform[:, np.newaxis] * np.exp(1j * phi_z)  # Apply propagation
+    field_at_z_transform_grid = transformer.iqdht(hankel_transform_at_z)  # Batched 2D iQDHT (axis=0)
+    propagated_field = transformer.to_original_r(field_at_z_transform_grid)  # Batched 2D interpolation
     intensity = np.abs(propagated_field) ** 2
     return intensity
 
@@ -76,33 +95,55 @@ def propagate_using_single_shot(r: np.ndarray, field: np.ndarray) -> np.ndarray:
 
 
 # %%
-# Now run and time the two functions:
+# Now run and time the three functions:
 tic = time.time()
 single_shot_intensity = propagate_using_single_shot(r, field)
-toc = time.time()
-print(f"Single shot propagation took {toc - tic:.2f} s")
+t_single_shot = time.time() - tic
+print(f"Single shot propagation took {t_single_shot:.3f} s")
 
 tic = time.time()
 object_intensity = propagate_using_object(r, field)
-toc = time.time()
-print(f"Object propagation took {toc - tic:.2f} s")
+t_object = time.time() - tic
+print(f"Object propagation (loop) took {t_object:.3f} s")
+
+tic = time.time()
+vectorised_intensity = propagate_using_object_vectorised(r, field)
+t_vectorised = time.time() - tic
+print(f"Object propagation (vectorised 2D) took {t_vectorised:.3f} s")
+
+assert np.allclose(object_intensity, vectorised_intensity)
 
 
 # %%
-# The single shot approach takes a *lot* longer!
+# The single-shot approach takes a *lot* longer because it reconstructs the
+# transform matrix on every step. Reusing a :class:`.HankelTransform` object is
+# dramatically faster, and vectorising across :math:`z` in 2D provides a further
+# large speedup by replacing the Python loop with batched 2D matrix
+# multiplication and spline interpolation (with C-contiguous ``(r, z)``,
+# ``axis=0``, being the fastest layout for complex fields).
 #
-# Plot the two results to check they are the same:
+# Plot the results to check they are the same:
 
-plt.figure()
-plt.subplot(2, 1, 1)
+plt.figure(figsize=(6, 7))
+plt.subplot(3, 1, 1)
 imagesc(z * 1e3, r * 1e3, single_shot_intensity)
+plt.title("Single-shot (loop)")
 plt.xlabel("Propagation distance ($z$) /mm")
 plt.ylabel("Radial position ($r$) /mm")
 plt.colorbar()
 plt.ylim((0, 1))
 
-plt.subplot(2, 1, 2)
+plt.subplot(3, 1, 2)
 imagesc(z * 1e3, r * 1e3, object_intensity)
+plt.title("HankelTransform object (loop)")
+plt.xlabel("Propagation distance ($z$) /mm")
+plt.ylabel("Radial position ($r$) /mm")
+plt.ylim((0, 1))
+plt.colorbar()
+
+plt.subplot(3, 1, 3)
+imagesc(z * 1e3, r * 1e3, vectorised_intensity)
+plt.title("HankelTransform object (vectorised 2D)")
 plt.xlabel("Propagation distance ($z$) /mm")
 plt.ylabel("Radial position ($r$) /mm")
 plt.ylim((0, 1))

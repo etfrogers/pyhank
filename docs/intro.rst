@@ -6,6 +6,8 @@ PyHank is a Python implementation of the quasi-discrete Hankel transform as deve
 
 It was designed for use primarily in cases where a discrete Hankel transform is required, similar to the FFT for a Fourier transform. It operates on functions stored in NumPy arrays. If you want an Hankel transform that operates on a callable function, you may be interested in `hankel <https://github.com/steven-murray/hankel>`_ by Steven Murray.
 
+PyHank includes a high-performance compiled Rust backend (powered by `hankrs <https://github.com/etfrogers/hankrs>`_), providing substantial speedups for transform setup, batched multi-dimensional (2D/N-D) transforms, and cubic spline interpolation, with automatic fallback to a pure-Python implementation when the native extension is unavailable.
+
 I have used this code extensively for beam-propagation-method calculations of radially-symmetric beams (see :ref:`sphx_glr_auto_examples_usage_example.py` for an example of this). In the radially symmetric case, the 2D FFT over :math:`x` and :math:`y` that would be used in a non-symmetric system is replaced by a 1D QDHT over :math:`r`, making the computational load much lighter and allowing bigger simulations.
 
 

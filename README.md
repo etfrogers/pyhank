@@ -1,14 +1,6 @@
 PyHank - Quasi-Discrete Hankel Transforms for Python
 ====================================================
 
-Summary for pyhank docs
-
-  1. Vectorize across z in 2D rather than looping slice-by-slice in Python (15–30× faster when interpolation is involved, 5–8× faster for pure QDHT/IQDHT).
-  2. Both (r, z) (axis=0) and (z, r) (axis=1) are well-optimised, with C-contiguous (r, z) (np.meshgrid(r, z, indexing='ij'), axis=0) ~20–30% faster than default 'xy' (z,
-  r) (axis=1) for complex fields because [re, im] across z stays contiguous for single-pass bytemuck GEMM and spline kernels.
-  3. The only minor benchmark gap if you care about strided 1D column views from Python (field[:, i] without ascontiguousarray) is that qdht1d / spline_1d only test
-  contiguous stride-1 1D vectors right now — everything else in pyhank's 2D workflow is directly covered.
-  
 ##### Edward Rogers
 
 
@@ -26,7 +18,9 @@ PyHank is a python implementation of the quasi-discrete Hankel transform as deve
 
 It operates on functions stored in NumPy arrays. If you want a Hankel transform that operates on a callable function, you may be interested in [hankel](https://github.com/steven-murray/hankel) by Steven Murray.
 
-**PyHank 3.0** includes a high-performance compiled **Rust backend** (powered by `hankrs`), delivering **10x–50x speedups** for transform setup and computation across multi-dimensional arrays, with automatic fallback to pure Python where a compiler is unavailable.
+**PyHank 3** includes a high-performance compiled **Rust backend** (powered by `hankrs`), delivering large speedups for transform setup, batched multi-dimensional (2D/N-D) transforms, and cubic spline interpolation — using Apple Accelerate BLAS on macOS and multi-threaded pure-Rust execution on Linux and Windows — with automatic fallback to pure Python where a compiler is unavailable.
+
+For best performance when transforming many slices (such as propagating a beam over multiple *z* positions), pass the full 2D/N-D array in a single call rather than looping slice-by-slice in Python; see the [usage examples](https://pyhank.readthedocs.io/en/latest/auto_examples/index.html) for details.
 
 I have used this code extensively for beam-propagation-method calculations of radially-symmetric beams. In the radially symmetric case, the 2D FFT over x and y that would be used in a non-symmetric system is replaced by a 1D QDHT over r, making the computational load much lighter and allowing bigger simulations.
 
