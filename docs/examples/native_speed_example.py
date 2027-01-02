@@ -19,7 +19,6 @@ The compiled native extension is substantially faster than pure Python in three 
 
 """
 
-import sys
 import time
 
 import matplotlib.pyplot as plt
@@ -29,8 +28,6 @@ from helper import gauss1d, imagesc
 from pyhank import _pure_python
 
 try:
-    # Remove the Sphinx docs mock so we can import the real native extension
-    sys.modules.pop("pyhank._pyhank_native", None)
     from pyhank import _pyhank_native
 
     native_available = True
