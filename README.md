@@ -44,13 +44,13 @@ pip install pyhank
 For development and running tests:
 
 ```bash
-pip install -e .[dev]
+pip install -e . --group dev
 ```
 
 For building documentation:
 
 ```bash
-pip install -e .[docs]
+pip install -e . --group docs
 ```
 
 Bugs & Contribution

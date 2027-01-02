@@ -12,9 +12,9 @@ Pre-compiled binary wheels (with high-performance Rust acceleration) are provide
 
 For development and running the test suite, install with development dependencies:
 
-``pip install -e .[dev]``
+``pip install -e . --group dev``
 
 For building the documentation locally:
 
-``pip install -e .[docs]``
+``pip install -e . --group docs``
 
