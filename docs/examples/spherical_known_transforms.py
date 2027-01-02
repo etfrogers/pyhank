@@ -46,12 +46,6 @@ from pyhank import HankelTransform
 #
 # .. math::
 #
-#     \\mathcal{H}_\\text{sph}
-#
-# dummy
-#
-# .. math::
-#
 #     \\mathcal{H}_\\text{sph}\\{e^{-ar^2}\\}(k)
 #         = \\frac{\\sqrt{\\pi}}{4\\, a^{3/2}}\\, e^{-k^2 / 4a}
 #
