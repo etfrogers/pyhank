@@ -16,12 +16,6 @@ import sys
 
 sys.path.insert(0, os.path.abspath(".."))
 
-# Force autodoc to use the pure-Python backend so it can read the docstrings.
-# The native Rust extension (_pyhank_native) has no Python docstrings, so we
-# block it here; pyhank/__init__.py will then fall through to _pure_python.
-# Setting a sys.modules entry to None causes "import X" to raise ImportError.
-sys.modules["pyhank._pyhank_native"] = None  # type: ignore[assignment]
-
 # -- Project information -----------------------------------------------------
 
 project = "PyHank"
@@ -81,3 +75,20 @@ html_static_path = []
 
 
 html_title = "PyHank documentation"
+
+
+def _use_pure_python_for_autodoc(app, env, docnames):
+    """Switch pyhank's public exports to the pure-Python backend after Sphinx-Gallery
+    has finished executing examples against the native Rust extension, so autodoc can
+    read the Python docstrings.
+    """
+    import pyhank
+    from pyhank import _pure_python
+
+    pyhank.HankelTransform = _pure_python.HankelTransform
+    pyhank.qdht = _pure_python.qdht
+    pyhank.iqdht = _pure_python.iqdht
+
+
+def setup(app):
+    app.connect("env-before-read-docs", _use_pure_python_for_autodoc)

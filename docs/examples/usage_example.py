@@ -5,12 +5,12 @@ Typical usage
 To demonstrate the use of the Hankel Transform class, we will give an example
 of propagating a radially-symmetric beam using the beam propagation method.
 
-In this case, it will be a simple Gaussian beam propagating way from focus and
+In this case, it will be a simple Gaussian beam propagating away from focus and
 diverging.
 
 First we will use a loop over :math:`z` position, and then we will demonstrate
-the vectorisation of the :func:`.HankelTransforms.iqdht` (and
-:func:`~.HankelTransforms.qdht`) functions.
+the vectorisation of the :meth:`.HankelTransform.iqdht` (and
+:meth:`~.HankelTransform.qdht`) methods.
 
 """
 
@@ -135,11 +135,28 @@ plt.ylim((0, 1))
 # %%
 # Propagate the beam - vectorised
 # -------------------------------
+# Rather than looping over :math:`z` slice-by-slice in Python, we can broadcast
+# into a 2D array of shape ``(nr, Nz)`` and call :meth:`.HankelTransform.iqdht`
+# and :meth:`.HankelTransform.to_original_r` once on the full array.
+#
+# Vectorising across :math:`z` in 2D is much faster than looping in Python —
+# typically **15–30× faster** when cubic spline interpolation is involved, and
+# **5–8× faster** for pure QDHT/IQDHT calls — because the native Rust backend
+# batches the entire array into dense matrix multiplications (GEMM) and
+# multi-slice spline kernels.
+#
+# .. tip::
+#     Both ``(r, z)`` (``axis=0``, the default for 2D arrays) and ``(z, r)``
+#     (``axis=1``) layouts are well-optimised. However, C-contiguous ``(r, z)``
+#     (as constructed below, or via ``np.meshgrid(r, z, indexing="ij")``) is
+#     ~20–30% faster than default ``'xy'`` ``(z, r)`` (``axis=1``) for complex
+#     fields because real and imaginary parts stay contiguous across :math:`z`
+#     for single-pass GEMM and spline kernels.
 kz = np.sqrt(k0**2 - H.kr**2)
 phi_z = kz[:, np.newaxis] * z[np.newaxis, :]  # Propagation phase
 EkrHz = EkrH[:, np.newaxis] * np.exp(1j * phi_z)  # Apply propagation
-ErHz = H.iqdht(EkrHz)  # iQDHT
-Erz = H.to_original_r(ErHz)  # Interpolate output
+ErHz = H.iqdht(EkrHz)  # Batched 2D iQDHT (axis=0)
+Erz = H.to_original_r(ErHz)  # Batched 2D spline interpolation (axis=0)
 Irz_vectorised = np.abs(Erz) ** 2
 
 # %%

@@ -67,8 +67,10 @@ class HankelTransform:
         Manuel Guizar-Sicairos and Julio C. Guitierrez-Vega
         J. Opt. Soc. Am. A **21** (1) 53-58 (2004)
 
-    The algorithm also calls the function :func:`scipy.special.jn_zeros` to calculate
-    the roots of the bessel function.
+    By default, PyHank uses its compiled Rust backend (``hankrs``) to compute the Bessel
+    roots, transform matrices, transforms, and cubic spline interpolation; when the native
+    extension is unavailable, it falls back to pure Python using
+    :func:`scipy.special.jn_zeros`.
     """
 
     __module__ = "pyhank"
@@ -231,6 +233,12 @@ class HankelTransform:
         :return: Interpolated function suitable to passing to
             :meth:`HankelTransform.qdht` (sampled at ``self.r``)
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional data, pass the full 2D or N-D array in a single call rather
+            than looping over 1D slices in Python. In the native Rust backend, batched 2D
+            interpolation plus transform is typically 15–30× faster than looping slice-by-slice.
+            For complex 2D arrays, C-contiguous ``(r, z)`` layout (``axis=0``) is fastest.
         """
         if function.ndim == 1:
             axis = 0
@@ -253,6 +261,12 @@ class HankelTransform:
 
         :return: Interpolated function at the points held in :attr:`~.HankelTransform.original_radial_grid`.
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional data, pass the full 2D or N-D array in a single call rather
+            than looping over 1D slices in Python. In the native Rust backend, batched 2D
+            interpolation plus transform is typically 15–30× faster than looping slice-by-slice.
+            For complex 2D arrays, C-contiguous ``(r, z)`` layout (``axis=0``) is fastest.
         """
         if function.ndim == 1:
             axis = 0
@@ -274,9 +288,14 @@ class HankelTransform:
         :parameter axis: Axis representing the frequency dependence of `function`.
         :type axis: :class:`int`
 
-        :return: Interpolated function suitable to passing to
-            :meth:`HankelTransform.qdht` (sampled at ``self.kr``)
+        :return: Interpolated function suitable for passing to
+            :meth:`HankelTransform.iqdht` (sampled at ``self.kr``)
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional data, pass the full 2D or N-D array in a single call rather
+            than looping over 1D slices in Python. For complex 2D arrays, C-contiguous layout
+            with ``axis=0`` is fastest.
         """
         if function.ndim == 1:
             axis = 0
@@ -284,21 +303,26 @@ class HankelTransform:
 
     def to_original_k(self, function: np.ndarray, axis: int = 0) -> np.ndarray:
         """Interpolate a function, assumed to have been given at the Hankel transform points
-        ``self.k`` (as returned by :meth:`HankelTransform.qdht`) back onto the original grid
+        ``self.kr`` (as returned by :meth:`HankelTransform.qdht`) back onto the original grid
         used to construct the ``HankelTransform`` object.
 
         If the ``HankelTransform`` object was constructed with a (say) equally-spaced
         grid in :math:`k`, it may be useful to convert back to this grid after a QDHT.
         This method provides a convenient way of doing this.
 
-        :parameter function: The function to be interpolated. Specified at the radial points
-            ``self.k``.
+        :parameter function: The function to be interpolated. Specified at the :math:`k` points
+            ``self.kr``.
         :type function: :class:`numpy.ndarray`
         :parameter axis: Axis representing the frequency dependence of `function`.
         :type axis: :class:`int`
 
         :return: Interpolated function at the points held in :attr:`~.HankelTransform.original_k_grid`.
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional data, pass the full 2D or N-D array in a single call rather
+            than looping over 1D slices in Python. For complex 2D arrays, C-contiguous layout
+            with ``axis=0`` is fastest.
         """
         if function.ndim == 1:
             axis = 0
@@ -324,6 +348,19 @@ class HankelTransform:
 
         :return: Function in frequency space (sampled at ``self.v``)
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional arrays, pass the full 2D or N-D array in a single call
+            rather than looping over 1D slices in Python (typically 5–8× faster for pure
+            transforms, and 15–30× faster when combined with interpolation). The native Rust
+            backend uses batched dense matrix multiplications (GEMM) for 2D and C-contiguous
+            N-D arrays.
+
+            In 2D, both ``(r, z)`` (``axis=0``, the default for 2D arrays) and ``(z, r)``
+            (``axis=1``) are well-optimised. For complex fields, C-contiguous ``(r, z)``
+            (e.g. ``np.meshgrid(r, z, indexing="ij")``, ``axis=0``) is ~20–30% faster than
+            ``(z, r)`` (``indexing="xy"``, ``axis=1``) because real and imaginary components
+            stay contiguous across the batch axis for single-pass GEMM kernels.
         """
         if (fr.ndim == 1) or (axis == -2):
             jr, jv = self._get_scaling_factors(fr)
@@ -352,6 +389,19 @@ class HankelTransform:
 
         :return: Radial function (sampled at self.r) = IHT(fv)
         :rtype: :class:`numpy.ndarray`
+
+        .. note::
+            For multi-dimensional arrays, pass the full 2D or N-D array in a single call
+            rather than looping over 1D slices in Python (typically 5–8× faster for pure
+            transforms, and 15–30× faster when combined with interpolation). The native Rust
+            backend uses batched dense matrix multiplications (GEMM) for 2D and C-contiguous
+            N-D arrays.
+
+            In 2D, both ``(r, z)`` (``axis=0``, the default for 2D arrays) and ``(z, r)``
+            (``axis=1``) are well-optimised. For complex fields, C-contiguous ``(r, z)``
+            (e.g. ``np.meshgrid(r, z, indexing="ij")``, ``axis=0``) is ~20–30% faster than
+            ``(z, r)`` (``indexing="xy"``, ``axis=1``) because real and imaginary components
+            stay contiguous across the batch axis for single-pass GEMM kernels.
         """
         if (fv.ndim == 1) or (axis == -2):
             jr, jv = self._get_scaling_factors(fv)

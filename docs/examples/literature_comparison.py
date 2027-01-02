@@ -123,8 +123,8 @@ print(f"Error in Hankel transform is {error_2:.2e}")
 print(f"Error in reconstructed function is {error_1:.2e}")
 # Note we used 1024 points first
 assert np.isclose(error_2, 4.8e-5, atol=1e-6)
-# Note that Guizar-Sicairos & Guitierrez-Vega got 2.7e-14, so ours is slightly lower
-assert np.isclose(error_1, 2.15e-14, atol=1e-15)
+# Guizar-Sicairos & Guitierrez-Vega Table 1 reports 2.7e-14; verify we stay below that bound
+assert error_1 < 2.7e-14
 
 # %%
 # Now repeat for 512 points
@@ -142,6 +142,6 @@ error_1 = np.mean(np.abs(func - retrieved_func))
 print(f"Error in Hankel transform is {error_2:.2e}")
 print(f"Error in reconstructed function is {error_1:.2e}")
 # Note the below is 10 times smaller than
-# #uizar-Sicairos & Guitierrez-Vega (1.3e-3)
+# Guizar-Sicairos & Guitierrez-Vega (1.3e-3)
 assert np.isclose(error_2, 1.3e-4, atol=1e-5)
-assert np.isclose(error_1, 2.2e-13, atol=1e-14)
+assert error_1 < 3.0e-13

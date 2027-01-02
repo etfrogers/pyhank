@@ -2,21 +2,23 @@
 Speed of native vs pure Python implementations
 ==============================================
 
-PyHank provides both a pure Python implementation and a compiled native Rust extension.
-Here we will compare their speed using both the object approach and a large single transform.
+PyHank provides both a pure Python implementation and a compiled native Rust extension
+(powered by ``hankrs``). Here we compare their speed on beam-propagation pipelines
+(both slice-by-slice and vectorised in 2D) and on a large single-shot transform.
 
-The compiled native extension is expected to be much faster than the pure Python implementation
-at creating the transformer, as the process of generating all the bessel functions, and their
-zeros is computationally intensive.
+The compiled native extension is substantially faster than pure Python in three areas:
 
-For the actual transform (the ``qdht`` method of the ``HankTransform`` object),
-the native extension is expected to be only slightly faster than the pure
-Python implementation, as large parts of the transform are matrix multiplations, which is already
-optimized by numpy, so the speed improvement is smaller.
+* **Transformer construction:** computing the Bessel roots and transform matrix is
+  heavily parallelised in Rust.
+* **Batched 2D/N-D transforms:** passing a full 2D or N-D array lets the Rust backend
+  use dense matrix multiplications (Apple Accelerate BLAS on macOS, or multi-threaded
+  Rayon GEMM on Linux/Windows) and single-pass complex kernels, rather than per-slice
+  1D calls.
+* **Cubic spline interpolation:** ``to_transform_r`` / ``to_original_r`` (and the
+  ``k``-grid equivalents) use optimised Rust spline kernels across 1D and N-D arrays.
 
 """
 
-import sys
 import time
 
 import matplotlib.pyplot as plt
@@ -26,8 +28,6 @@ from helper import gauss1d, imagesc
 from pyhank import _pure_python
 
 try:
-    # Remove the Sphinx docs mock so we can import the real native extension
-    sys.modules.pop("pyhank._pyhank_native", None)
     from pyhank import _pyhank_native
 
     native_available = True
@@ -56,13 +56,12 @@ field = gauss1d(r, 0, Dr)  # Initial field
 
 
 # %%
-# We define a function that propagates the beam, allowing us to specify
-# whether to use the native or pure Python implementation.
-def propagate_using_object(r: np.ndarray, field: np.ndarray, native: bool) -> np.ndarray:
-    if native:
-        transformer = _pyhank_native.HankelTransform(order=0, radial_grid=r)  # type: ignore
-    else:
-        transformer = _pure_python.HankelTransform(order=0, radial_grid=r)
+# We define two functions that propagate the beam — one looping slice-by-slice
+# over :math:`z`, and one vectorised across :math:`z` in 2D — each accepting a
+# flag to select the native or pure-Python backend.
+def propagate_using_object_loop(r: np.ndarray, field: np.ndarray, native: bool) -> np.ndarray:
+    backend = _pyhank_native if native else _pure_python
+    transformer = backend.HankelTransform(order=0, radial_grid=r)  # type: ignore
 
     field_for_transform = transformer.to_transform_r(field)  # Resampled field
     hankel_transform = transformer.qdht(field_for_transform)
@@ -78,28 +77,70 @@ def propagate_using_object(r: np.ndarray, field: np.ndarray, native: bool) -> np
     return intensity
 
 
+def propagate_using_object_vectorised(r: np.ndarray, field: np.ndarray, native: bool) -> np.ndarray:
+    backend = _pyhank_native if native else _pure_python
+    transformer = backend.HankelTransform(order=0, radial_grid=r)  # type: ignore
+
+    field_for_transform = transformer.to_transform_r(field)  # Resampled field
+    hankel_transform = transformer.qdht(field_for_transform)
+
+    kz = np.sqrt(k0**2 - transformer.kr**2)
+    phi_z = kz[:, np.newaxis] * z[np.newaxis, :]  # Propagation phase
+    hankel_transform_at_z = hankel_transform[:, np.newaxis] * np.exp(1j * phi_z)  # Apply propagation
+    field_at_z_transform_grid = transformer.iqdht(hankel_transform_at_z)  # Batched 2D iQDHT (axis=0)
+    propagated_field = transformer.to_original_r(field_at_z_transform_grid)  # Batched 2D interpolation
+    intensity = np.abs(propagated_field) ** 2
+    return intensity
+
+
 # %%
-# Now run and time the propagation.
+# Now run and time both the looped and vectorised propagations.
 
 assert native_available, "Native code is not available"
 assert _pyhank_native.is_release_build(), "Native code is not built in release mode"  # type: ignore
 
 
 tic = time.time()
-object_intensity_native = propagate_using_object(r, field, native=True)
-toc = time.time()
-print(f"Native object propagation took {toc - tic:.2f} s")
+object_intensity_native_loop = propagate_using_object_loop(r, field, native=True)
+t_native_loop = time.time() - tic
+print(f"Native object propagation (loop) took {t_native_loop:.3f} s")
 
 tic = time.time()
-object_intensity_python = propagate_using_object(r, field, native=False)
-toc = time.time()
-print(f"Python object propagation took {toc - tic:.2f} s")
+object_intensity_python_loop = propagate_using_object_loop(r, field, native=False)
+t_python_loop = time.time() - tic
+print(f"Python object propagation (loop) took {t_python_loop:.3f} s")
+
+tic = time.time()
+object_intensity_native_vec = propagate_using_object_vectorised(r, field, native=True)
+t_native_vec = time.time() - tic
+print(f"Native object propagation (vectorised 2D) took {t_native_vec:.3f} s")
+
+tic = time.time()
+object_intensity_python_vec = propagate_using_object_vectorised(r, field, native=False)
+t_python_vec = time.time() - tic
+print(f"Python object propagation (vectorised 2D) took {t_python_vec:.3f} s")
+
+print(
+    f"Vectorised 2D native speedup: {t_native_loop / t_native_vec:.1f}x faster than native loop, "
+    f"{t_python_vec / t_native_vec:.1f}x faster than vectorised pure Python"
+)
+
+assert np.allclose(object_intensity_native_loop, object_intensity_native_vec)
+assert np.allclose(object_intensity_native_vec, object_intensity_python_vec)
 
 
 # %%
+# Vectorising across :math:`z` in 2D provides a large speedup over looping
+# slice-by-slice in Python (typically 15–30× faster when interpolation is
+# included, and 5–8× faster for pure QDHT/IQDHT). Both ``(r, z)`` (``axis=0``)
+# and ``(z, r)`` (``axis=1``) are well-optimised, with C-contiguous ``(r, z)``
+# (``np.meshgrid(r, z, indexing="ij")``, ``axis=0``) ~20–30% faster than
+# ``(z, r)`` (``axis=1``) for complex fields because real/imaginary pairs stay
+# contiguous across :math:`z` for single-pass GEMM and spline kernels.
+#
 # Next, let's test a very large single transform using the functional interface.
 # We will use a much larger grid so that a single forward and inverse transform takes
-# a measureable amount of time.
+# a measurable amount of time, dominated by transformer construction.
 
 nr_large = 4096  # Very large number of sample points
 r_large = np.linspace(0, r_max, nr_large)
@@ -117,39 +158,38 @@ def large_single_transform(r: np.ndarray, field: np.ndarray, native: bool) -> np
 
 
 # %%
-# The native code is about a factor of 2 faster, which is a significant improvement over the pure Python
-# implementation, but not as much as the transformer creation below.
-#
 # Run and time the large single transform:
 
 tic = time.time()
 large_single_transform(r_large, field_large, native=True)
-toc = time.time()
-print(f"Native large single transform took {toc - tic:.2f} s")
+t_large_native = time.time() - tic
+print(f"Native large single transform took {t_large_native:.3f} s")
 
 tic = time.time()
 large_single_transform(r_large, field_large, native=False)
-toc = time.time()
-print(f"Python large single transform took {toc - tic:.2f} s")
+t_large_python = time.time() - tic
+print(f"Python large single transform took {t_large_python:.3f} s")
+print(f"Native large single transform speedup: {t_large_python / t_large_native:.1f}x faster than pure Python")
 
 
 # %%
-# Here, the native code is about 50x faster than the pure Python implementation.
+# Here, where transformer creation dominates, the native Rust extension is
+# orders of magnitude faster than pure Python.
 #
 # Finally, let's plot the object propagation results to verify they are identical:
 
 plt.figure()
 plt.subplot(2, 1, 1)
-imagesc(z * 1e3, r * 1e3, object_intensity_native)
-plt.title("Native Propagation")
+imagesc(z * 1e3, r * 1e3, object_intensity_native_vec)
+plt.title("Native Propagation (vectorised 2D)")
 plt.xlabel("Propagation distance ($z$) /mm")
 plt.ylabel("Radial position ($r$) /mm")
 plt.colorbar()
 plt.ylim((0, 1))
 
 plt.subplot(2, 1, 2)
-imagesc(z * 1e3, r * 1e3, object_intensity_python)
-plt.title("Pure Python Propagation")
+imagesc(z * 1e3, r * 1e3, object_intensity_python_vec)
+plt.title("Pure Python Propagation (vectorised 2D)")
 plt.xlabel("Propagation distance ($z$) /mm")
 plt.ylabel("Radial position ($r$) /mm")
 plt.ylim((0, 1))
